@@ -40,28 +40,24 @@ type voting struct {
 }
 
 func (this *voting) StartVoting(ctx context.Context, req *pb.NodeInfo) (*pb.Vote, error) {
+	this.timerOps <- enums.STOP
 	this.votingLock.Lock()
 	defer this.votingLock.Unlock()
-	fmt.Println("========Starting Voting Procedure=========")
-	this.timerOps <- enums.STOP
-	log.Println("=========Paused the heartbeat timer to vote========")
-	log.Printf("My term: %v, Incoming Term: %v", this.nodeRaftData.GetTerm(), req.Term)
+
+	fmt.Println("Starting Voting Procedure")
 	if req.Term <= int32(this.nodeRaftData.GetTerm()) {
 		this.timerOps <- enums.RESET
 		return &pb.Vote{
 			Vote: false,
 		}, nil
 	}
-
 	this.nodeRaftData.SetTerm(uint64(req.Term))
-
 	if req.Log < int32(this.nodeRaftData.GetIndex()) {
 		this.timerOps <- enums.RESET
 		return &pb.Vote{
 			Vote: false,
 		}, nil
 	}
-	log.Println("Sending a True vote in return")
 	this.timerOps <- enums.RESET
 	return &pb.Vote{
 		Vote: true,

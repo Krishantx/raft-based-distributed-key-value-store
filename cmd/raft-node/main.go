@@ -17,7 +17,7 @@ func main() {
 	log.Println("Creating the repository for in memory storage")
 	repo := repo.NewRepository()
 	log.Println("Starting the bootup service to preload the repository, if required, and fetching previous memory state")
-	service.NewStartUpService(repo, offset_repo).ModifyCurrentStateToLatestLog()
+	service.NewStartUpService(repo).ModifyCurrentStateToLatestLog()
 	config := models.Config{}
 	config.Init()
 	log.Println("config role : " + config.Role)

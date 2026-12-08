@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"math/rand"
@@ -11,10 +10,8 @@ import (
 	"raft-based-kv/internal/controller"
 	"raft-based-kv/internal/enums"
 	"raft-based-kv/internal/models"
-	pb "raft-based-kv/proto"
 
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
 )
 
 func NewFollowerService(config *models.Config, nodeRaftData *models.NodeRaftData) FollowerService {
@@ -59,31 +56,8 @@ func (this *FollowerService) StartElectionTimer() {
 			if a == enums.STOP {
 				timer.Stop()
 			} else if a == enums.RESET {
-
 				timer.Reset(duration)
 			}
 		}
 	}
-}
-func grpcClientForVoting(addr string) {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	if err != nil {
-		log.Fatalf("Failed to connect : %s: %v", addr, err)
-	}
-
-	client := pb.NewVotingServiceClient(conn)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-
-	req := &pb.NodeInfo{
-		Term: 1,
-		Log:  1,
-		// NodeName: conf.NodeName,
-	}
-	response, err := client.StartVoting(ctx, req)
-
-	if err != nil {
-		log.Fatalf("Error Sending Heartbear %s : %v", addr, err)
-	}
-	fmt.Print(response)
 }

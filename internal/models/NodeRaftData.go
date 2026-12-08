@@ -19,7 +19,9 @@ func (this *NodeRaftData) IncrementCommitIndex() {
 func (this *NodeRaftData) GetTerm() uint64 {
 	return this.term
 }
-
+func (this *NodeRaftData) SetTerm(term uint64) {
+	this.term = term
+}
 func (this *NodeRaftData) GetIndex() uint64 {
 	return this.index
 }
@@ -35,8 +37,4 @@ func (this *NodeRaftData) IncrementIndex() {
 func (this *NodeRaftData) Init() {
 	this.index = 0
 	this.term = 0
-}
-
-func (s *NodeRaftData) SetTerm(term uint64) {
-	s.term = term
 }

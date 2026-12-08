@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"strconv"
+	"sync"
 	"time"
 
 	"raft-based-kv/internal/enums"
@@ -29,22 +30,22 @@ func NewCandidateService(config *models.Config) CandidateService {
 func (this *CandidateService) getVoteFromFollwer(nodeHostname string, req *pb.NodeInfo) (*pb.Vote, error) {
 	addr := nodeHostname + ":" + "50051"
 	if addr != this.config.NodeName+":50051" {
-		res := &pb.Vote{}
 		err := errors.New("")
-		go func() {
-			log.Printf("Sending a gRPC request to:  %v", addr)
-			conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
-			if err != nil {
-				log.Fatalf("Failed to connect : %s: %v", addr, err)
-			}
-			client := pb.NewVotingServiceClient(conn)
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			res, err = client.StartVoting(ctx, req)
-			if err != nil {
-				log.Printf("Error invoking function Start Voting : %v", err)
-			}
-		}()
+		log.Printf("Sending a gRPC request to:  %v", addr)
+		conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+		if err != nil {
+			log.Printf("Failed to connect : %s: %v", addr, err)
+			return &pb.Vote{
+				Vote: false,
+			}, nil
+		}
+		client := pb.NewVotingServiceClient(conn)
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		res, err := client.StartVoting(ctx, req)
+		if err != nil {
+			log.Printf("Error invoking function Start Voting : %v", err)
+		}
 		return res, err
 	}
 	return &pb.Vote{
@@ -56,28 +57,31 @@ func (this *CandidateService) StartCandidateService(nodeRaftData *models.NodeRaf
 
 	log.Println("=========Candidate Service Started=========")
 
+	nodeRaftData.IncrementTerm()
 	req := &pb.NodeInfo{
 		Term: int32(nodeRaftData.GetTerm()),
 		Log:  int32(nodeRaftData.GetIndex()),
 	}
 
-	voteResponse := [5]*pb.Vote{}
+	voteResponse := [5]bool{}
 
-	nodeRaftData.IncrementTerm()
+	var wg sync.WaitGroup
+	wg.Add(5)
 	//Gather Votes
 	for i := 1; i <= 5; i++ {
 		nodeHostname := "raft-node-" + strconv.Itoa(i)
-		res, err := this.getVoteFromFollwer(nodeHostname, req)
-		if err != nil {
-			log.Printf("Error recieving vote from node %v : %v", i, err)
-			voteResponse[i-1] = &pb.Vote{
-				Vote: false,
+		go func() {
+			res, err := this.getVoteFromFollwer(nodeHostname, req)
+			if err != nil {
+				log.Printf("Error recieving vote from node %v : %v", i, err)
+				voteResponse[i-1] = false
+			} else {
+				voteResponse[i-1] = res.Vote
 			}
-		} else {
-			voteResponse[i-1] = res
-		}
-
+			wg.Done()
+		}()
 	}
+	wg.Wait()
 	voteCount := this.countVotes(&voteResponse)
 	this.config.Role = this.getRoleFromVoteCount(voteCount)
 }
@@ -92,10 +96,10 @@ func (this *CandidateService) getRoleFromVoteCount(voteCount int) enums.Role {
 		return enums.Follower
 	}
 }
-func (this *CandidateService) countVotes(voteResponse *[5]*pb.Vote) int {
-	voteCount := 0
+func (this *CandidateService) countVotes(voteResponse *[5]bool) int {
+	voteCount := 1
 	for i := 0; i < 5; i++ {
-		if voteResponse[i].Vote == true {
+		if voteResponse[i] == true {
 			voteCount++
 		}
 	}

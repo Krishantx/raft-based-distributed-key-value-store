@@ -3,7 +3,7 @@ package main
 import (
 	"log"
 
-	"raft-based-kv/internal/enums"
+	"raft-based-kv/cmd/raft-node/internal/roles"
 	"raft-based-kv/internal/loggers"
 	models "raft-based-kv/internal/models"
 	"raft-based-kv/internal/repo"
@@ -17,7 +17,7 @@ func main() {
 	log.Println("Creating the repository for in memory storage")
 	repo := repo.NewRepository()
 	log.Println("Starting the bootup service to preload the repository, if required, and fetching previous memory state")
-	service.NewStartUpService(repo).ModifyCurrentStateToLatestLog()
+	service.NewStartUpService(repo, offset_repo).ModifyCurrentStateToLatestLog()
 	config := models.Config{}
 	config.Init()
 	log.Println("config role : " + config.Role)
@@ -26,21 +26,14 @@ func main() {
 	for i := 0; i < offset_repo.TotalItems(); i++ {
 		log.Printf("Index: %v, Offset: %v", i, offset_repo.GetOffset(uint64(i)))
 	}
+
+	// Replace this with a role factory?
 	for {
-		if config.Role == enums.Follower {
-			log.Println("Role : Follower")
-			follower_service := service.NewFollowerService(&config, &nodeRaftData)
-			follower_service.StartFollowerService()
-			follower_service.Close()
-		} else if config.Role == enums.Leader {
-			leader_service := service.NewLeaderService(&config, &nodeRaftData, *repo)
-			log.Println("Role : Leader")
-			leader_service.StartLeaderService()
-			leader_service.Close()
-		} else if config.Role == enums.Candidate {
-			log.Println("Role : Candidate")
-			candidateService := service.NewCandidateService(&config)
-			candidateService.StartCandidateService(&nodeRaftData)
+		role, err := roles.RoleFactory(config.Role)
+		if err != nil {
+			log.Fatalf("ERR: %v", err)
 		}
+		role.Start()
+		role.Close()
 	}
 }

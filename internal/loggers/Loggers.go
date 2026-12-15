@@ -4,8 +4,7 @@ import (
 	"log"
 	"os"
 	"raft-based-kv/internal/enums"
-
-	"golang.org/x/text/date"
+	"time"
 )
 
 var (
@@ -16,8 +15,19 @@ var (
 )
 
 func LogRoleModification(nodeName string, newRole enums.Role) {
-	timestamp := date.EtcUTC
+	timestamp := time.DateTime
 	RoleModification.Printf("{\"timestamp\": \"%v\", \"node_name\": \"%v\", \"role\": \"%v\", \"event_name\": \"role_modification\"}", timestamp, nodeName, newRole)
+}
+
+func HeartbeatError(nodeName string) {
+	timestamp := time.DateTime
+	Heartbeat.Printf("{\"timestamp\": \"%v\", \"node_name\": \"%v\", \"event_name\": \"Heartbeat_Transfer\", \"event_outcome\": \"Failed\"}", timestamp, nodeName)
+}
+
+func HeartbeatSuccess(nodeName string) {
+
+	timestamp := time.DateTime
+	Heartbeat.Printf("{\"timestamp\": \"%v\", \"node_name\": \"%v\", \"event_name\": \"Heartbeat_Transfer\", \"event_outcome\": \"Success\"}", timestamp, nodeName)
 }
 
 func Init() {
@@ -44,7 +54,7 @@ func Init() {
 	if err != nil {
 		log.Panicf("Cannot Open Log File: %v", err)
 	}
-	Heartbeat = log.New(HeartbeatFile, "[Heartbeat]", 0)
+	Heartbeat = log.New(HeartbeatFile, "", 0)
 	Raft = log.New(raftFile, "", 0)
 	GRPC = log.New(GRPCFile, "[GRPC]", 0)
 	RoleModification = log.New(RoleModFile, "", 0)

@@ -13,6 +13,7 @@ import (
 	"raft-based-kv/internal/clients"
 	"raft-based-kv/internal/enums"
 	"raft-based-kv/internal/helpers"
+	"raft-based-kv/internal/loggers"
 	"raft-based-kv/internal/models"
 	pb "raft-based-kv/proto"
 
@@ -157,13 +158,15 @@ func (l *LeaderService) UpdateKeyValue(key string, value string) (models.KeyValu
 	return l.Repo.UpdateKeyValue(key, value)
 }
 
-func (this *LeaderService) grpcClient(client pb.HeartbeatServiceClient) {
+func (this *LeaderService) grpcClient(client pb.HeartbeatServiceClient, node string) {
 	req := &pb.Leader{NodeName: this.node_name}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	_, err := client.ReceiveHeartbeat(ctx, req)
 	if err != nil {
-		log.Printf("Error Sending Heartbeart: %v", err)
+		loggers.HeartbeatError(node)
+	} else {
+		loggers.HeartbeatSuccess(node)
 	}
 
 }
@@ -171,8 +174,9 @@ func (this *LeaderService) grpcClient(client pb.HeartbeatServiceClient) {
 func (this *LeaderService) SendHeartbeat() {
 	clients.CreateHeartbeatClients()
 	for i := 0; i < 5; i++ {
-		if this.conf.NodeName != "raft-node-"+strconv.Itoa(i+1) {
-			go this.grpcClient(clients.HeartbeatClients[i])
+		hostname := "raft-node-" + strconv.Itoa(i+1)
+		if this.conf.NodeName != hostname {
+			go this.grpcClient(clients.HeartbeatClients[i], hostname)
 		}
 	}
 }

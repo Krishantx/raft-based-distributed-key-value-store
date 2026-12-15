@@ -13,6 +13,7 @@ import (
 	"raft-based-kv/internal/loggers"
 	"raft-based-kv/internal/models"
 	repository "raft-based-kv/internal/repo"
+	"raft-based-kv/internal/service"
 	pb "raft-based-kv/proto"
 
 	"google.golang.org/grpc"
@@ -27,7 +28,7 @@ type leaderRaftOperations struct {
 
 type proxyToNode struct {
 	pb.UnimplementedProxyToNodeServer
-	repository   repository.Repo
+	repository   *repository.Repo
 	raftNodeData *models.NodeRaftData
 }
 
@@ -280,7 +281,7 @@ func isMajority(count int) bool {
 	return count > (totalNodes / 2)
 }
 
-func StartLeaderController(repository repository.Repo, nodeRaftData *models.NodeRaftData) (*grpc.Server, net.Listener) {
+func (s *LeaderController) StartLeaderController() (*grpc.Server, net.Listener) {
 	lis, err := net.Listen("tcp", ":50051")
 	if err != nil {
 		log.Panicf("Could not listen on port 50051: %v", err)
@@ -288,11 +289,11 @@ func StartLeaderController(repository repository.Repo, nodeRaftData *models.Node
 
 	leaderController := grpc.NewServer()
 	pb.RegisterProxyToNodeServer(leaderController, &proxyToNode{
-		repository:   repository,
-		raftNodeData: nodeRaftData,
+		repository:   s.leaderService.Repo,
+		raftNodeData: s.leaderService.NodeRaftData,
 	})
 	pb.RegisterRaftOperationsServer(leaderController, &leaderRaftOperations{
-		raftNodeData: nodeRaftData,
+		raftNodeData: s.leaderService.NodeRaftData,
 	})
 	fmt.Println("gRPC Listing on port: 50051")
 	go func() {
@@ -302,4 +303,14 @@ func StartLeaderController(repository repository.Repo, nodeRaftData *models.Node
 		}
 	}()
 	return leaderController, lis
+}
+
+func NewLeaderController(s *service.LeaderService) *LeaderController {
+	return &LeaderController{
+		leaderService: s,
+	}
+}
+
+type LeaderController struct {
+	leaderService *service.LeaderService
 }

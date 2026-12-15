@@ -4,14 +4,10 @@ import (
 	"fmt"
 	"log"
 	"math/rand"
-	"net"
 	"time"
 
-	"raft-based-kv/internal/controller"
 	"raft-based-kv/internal/enums"
 	"raft-based-kv/internal/models"
-
-	"google.golang.org/grpc"
 )
 
 func NewFollowerService(config *models.Config, nodeRaftData *models.NodeRaftData) FollowerService {
@@ -19,27 +15,17 @@ func NewFollowerService(config *models.Config, nodeRaftData *models.NodeRaftData
 	TimerOps := make(chan enums.TimerOperations)
 	return FollowerService{
 		config:       config,
-		nodeRaftData: nodeRaftData,
-		timerOps:     TimerOps,
+		NodeRaftData: nodeRaftData,
+		TimerOps:     TimerOps,
 	}
 }
 
 type FollowerService struct {
-	config             *models.Config
-	timerOps           chan enums.TimerOperations
-	followerController *grpc.Server
-	lis                net.Listener
-	nodeRaftData       *models.NodeRaftData
+	config       *models.Config
+	TimerOps     chan enums.TimerOperations
+	NodeRaftData *models.NodeRaftData
 }
 
-func (this *FollowerService) StartFollowerService() {
-	this.followerController, this.lis = controller.StartFollowerController(this.timerOps, this.nodeRaftData)
-	this.StartElectionTimer()
-}
-func (this *FollowerService) Close() {
-	this.followerController.Stop()
-	this.lis.Close()
-}
 func (this *FollowerService) StartElectionTimer() {
 	fmt.Println("Election Timer Started")
 	duration := time.Duration(rand.Intn(5000-3000)+3000) * time.Millisecond
@@ -49,10 +35,9 @@ func (this *FollowerService) StartElectionTimer() {
 		select {
 		//case 1: Leader did not send a Heartbeat, start voting.
 		case <-timer.C:
-			fmt.Println("Timer expired: Changing role to candidate")
 			this.config.Role = enums.Candidate
 
-		case a := <-this.timerOps:
+		case a := <-this.TimerOps:
 			if a == enums.STOP {
 				timer.Stop()
 			} else if a == enums.RESET {

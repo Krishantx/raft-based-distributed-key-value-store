@@ -2,7 +2,6 @@ package models
 
 import (
 	"os"
-	"strings"
 
 	enums "raft-based-kv/internal/enums"
 )
@@ -15,6 +14,5 @@ type Config struct {
 
 func (this *Config) Init() {
 	this.NodeName = os.Getenv("node_name")
-	this.Role = enums.Role(os.Getenv("role"))
-	this.Follower = strings.Split(os.Getenv("followers"), ",")
+	this.Role = enums.Follower
 }

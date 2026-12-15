@@ -14,6 +14,7 @@ import (
 	"raft-based-kv/internal/loggers"
 	"raft-based-kv/internal/models"
 	"raft-based-kv/internal/repo"
+	"raft-based-kv/internal/service"
 	pb "raft-based-kv/proto"
 
 	"google.golang.org/grpc"
@@ -199,35 +200,53 @@ func (this *raftOperations) CommitEntry(context context.Context, req *pb.Entry) 
 }
 
 func (s *server) ReceiveHeartbeat(context context.Context, in *pb.Leader) (*pb.ClientConfirmation, error) {
+	log.Println("Heartbeat Recieved")
 	s.timerOps <- enums.RESET
 	return &pb.ClientConfirmation{
 		Term: 1,
 	}, nil
 }
 
-func StartFollowerController(timerOps chan enums.TimerOperations, nodeRaftData *models.NodeRaftData) (*grpc.Server, net.Listener) {
-	lis, err := net.Listen("tcp", ":50051")
+func (s *FollowerController) Close() {
+	s.followerServer.GracefulStop()
+}
+
+func (s *FollowerController) StartFollowerController() {
+	var err error
+	s.lis, err = net.Listen("tcp", ":50051")
 	if err != nil {
 		log.Panicf("Cannot listen on port 50051: %v", err)
 	}
 
-	followerServer := grpc.NewServer()
+	s.followerServer = grpc.NewServer()
+	pb.RegisterVotingServiceServer(s.followerServer, &voting{
+		nodeRaftData: s.followerService.NodeRaftData,
+		timerOps:     s.followerService.TimerOps,
+	})
+	pb.RegisterHeartbeatServiceServer(s.followerServer, &server{
+		timerOps: s.followerService.TimerOps,
+	})
+	pb.RegisterRaftOperationsServer(s.followerServer, &raftOperations{
+		nodeRaftData: s.followerService.NodeRaftData,
+	})
 
-	pb.RegisterVotingServiceServer(followerServer, &voting{
-		nodeRaftData: nodeRaftData,
-		timerOps:     timerOps,
-	})
-	pb.RegisterHeartbeatServiceServer(followerServer, &server{
-		timerOps: timerOps,
-	})
-	pb.RegisterRaftOperationsServer(followerServer, &raftOperations{
-		nodeRaftData: nodeRaftData,
-	})
-	go func() {
-		err = followerServer.Serve(lis)
-		if err != nil {
-			log.Fatalf("Error creating a gRPC server: %v", err)
-		}
-	}()
-	return followerServer, lis
+	log.Printf("Listning on gRPC port")
+	err = s.followerServer.Serve(s.lis)
+
+	if err != nil {
+		log.Fatalf("Error creating a gRPC server: %v", err)
+	}
+	log.Printf("Controller closed")
+}
+
+func NewFollowerController(followerService *service.FollowerService) (*FollowerController, error) {
+	return &FollowerController{
+		followerService: followerService,
+	}, nil
+}
+
+type FollowerController struct {
+	followerService *service.FollowerService
+	lis             net.Listener
+	followerServer  *grpc.Server
 }

@@ -19,11 +19,13 @@ import (
 
 type CandidateService struct {
 	config *models.Config
+	nrd    *models.NodeRaftData
 }
 
-func NewCandidateService(config *models.Config) CandidateService {
+func NewCandidateService(config *models.Config, nrd *models.NodeRaftData) CandidateService {
 	return CandidateService{
 		config: config,
+		nrd:    nrd,
 	}
 }
 
@@ -53,14 +55,14 @@ func (this *CandidateService) getVoteFromFollwer(nodeHostname string, req *pb.No
 	}, nil
 }
 
-func (this *CandidateService) StartCandidateService(nodeRaftData *models.NodeRaftData) {
+func (this *CandidateService) StartCandidateService() {
 
 	log.Println("=========Candidate Service Started=========")
 
-	nodeRaftData.IncrementTerm()
+	this.nrd.IncrementTerm()
 	req := &pb.NodeInfo{
-		Term: int32(nodeRaftData.GetTerm()),
-		Log:  int32(nodeRaftData.GetIndex()),
+		Term: int32(this.nrd.GetTerm()),
+		Log:  int32(this.nrd.GetIndex()),
 	}
 
 	voteResponse := [5]bool{}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"strconv"
 	"sync"
 
 	"log"
@@ -27,18 +28,17 @@ type LeaderService struct {
 	term         int
 	conf         *models.Config
 	NodeRaftData *models.NodeRaftData
-	repo         repository.Repo
+	Repo         *repository.Repo
 	controller   *grpc.Server
 	lis          net.Listener
 }
 
-func NewLeaderService(config *models.Config, nodeRaftData *models.NodeRaftData, repo repository.Repo) LeaderService {
+func NewLeaderService(config *models.Config, nodeRaftData *models.NodeRaftData, repo *repository.Repo) LeaderService {
 	return LeaderService{
-		node_name:    config.NodeName,
 		term:         1,
 		conf:         config,
 		NodeRaftData: nodeRaftData,
-		repo:         repo,
+		Repo:         repo,
 	}
 }
 
@@ -125,12 +125,13 @@ func (l *LeaderService) commitToFollower(count *Counter, client pb.RaftOperation
 	}
 	count.incrementCount()
 }
+
 func (l *LeaderService) GetKeyValue(key string) (models.KeyValue, error) {
-	return l.repo.GetKeyValue(key)
+	return l.Repo.GetKeyValue(key)
 }
 
 func (l *LeaderService) DeleteKeyValue(key string) error {
-	return l.repo.DeleteKeyValue(key)
+	return l.Repo.DeleteKeyValue(key)
 }
 
 func (l *LeaderService) AddKeyValue(key string, value string) (models.KeyValue, error) {
@@ -145,38 +146,34 @@ func (l *LeaderService) AddKeyValue(key string, value string) (models.KeyValue, 
 	cnt = l.commitToAllFollowers(&entry)
 	if cnt >= 2 {
 		// Commit to self
-		l.repo.AddKeyValue(key, value)
+		l.Repo.AddKeyValue(key, value)
 		l.NodeRaftData.IncrementCommitIndex()
 	}
 
-	return l.repo.GetKeyValue(key)
+	return l.Repo.GetKeyValue(key)
 }
 
 func (l *LeaderService) UpdateKeyValue(key string, value string) (models.KeyValue, error) {
-	return l.repo.UpdateKeyValue(key, value)
+	return l.Repo.UpdateKeyValue(key, value)
 }
 
 func (this *LeaderService) grpcClient(client pb.HeartbeatServiceClient) {
-
 	req := &pb.Leader{NodeName: this.node_name}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	response, err := client.ReceiveHeartbeat(ctx, req)
+	_, err := client.ReceiveHeartbeat(ctx, req)
 	if err != nil {
 		log.Printf("Error Sending Heartbeart: %v", err)
-	} else {
-		if int(response.Term) == this.term {
-			// fmt.Println("The current Term is correct and I am still the leader")
-		} else {
-			// fmt.Println("The term does not match and I am no longer the leader")
-		}
 	}
+
 }
 
 func (this *LeaderService) SendHeartbeat() {
 	clients.CreateHeartbeatClients()
 	for i := 0; i < 5; i++ {
-		go this.grpcClient(clients.HeartbeatClients[i])
+		if this.conf.NodeName != "raft-node-"+strconv.Itoa(i+1) {
+			go this.grpcClient(clients.HeartbeatClients[i])
+		}
 	}
 }
 
